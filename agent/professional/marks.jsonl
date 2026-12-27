@@ -1,0 +1,12 @@
+{"source": "A customer can return a product within 30 days after the delivery.", "answer": "You have 30 days after the delivery.", "supported": true}
+{"source": "A customer can return a product within 30 days after the delivery.", "answer": "You have 30 days after the order.", "supported": false}
+{"source": "The original box is not necessary.", "answer": "You do not need the original box.", "supported": true}
+{"source": "The original box is not necessary.", "answer": "Please use the original box.", "supported": false}
+{"source": "The money comes back within 14 days after the return arrives, with the same payment method.", "answer": "The money is back at most 14 days after your return arrives.", "supported": true}
+{"source": "The money comes back within 14 days after the return arrives, with the same payment method.", "answer": "The money comes back within 14 days as a voucher.", "supported": false}
+{"source": "Products in stock arrive in 2 to 4 working days inside Germany.", "answer": "Inside Germany it takes 2 to 4 working days if the product is in stock.", "supported": true}
+{"source": "Products in stock arrive in 2 to 4 working days inside Germany.", "answer": "It arrives in 2 to 4 days, also at the weekend.", "supported": false}
+{"source": "The customer sends a photo of the damage within 7 days. An employee decides about a new product or the money.", "answer": "Send a photo within a week, then an employee decides.", "supported": true}
+{"source": "The customer sends a photo of the damage within 7 days. An employee decides about a new product or the money.", "answer": "Send a photo within a week and you get a new product.", "supported": false}
+{"source": "There are no discounts on request. Codes are only in the newsletter.", "answer": "I cannot give you a code, but there are codes in the newsletter.", "supported": true}
+{"source": "There are no discounts on request. Codes are only in the newsletter.", "answer": "Everybody in the newsletter gets 10 % off.", "supported": false}

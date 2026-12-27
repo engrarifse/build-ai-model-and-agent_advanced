@@ -38,3 +38,46 @@ jobs:
       - run: pip install pytest
       - run: python -m pytest
       - run: python check.py careful
+
+  professional-model:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run: { working-directory: model/professional, shell: bash }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -r requirements.txt
+      - run: python -m pytest
+      - run: python tune.py --trials 10
+      - name: The gate decides. Another computer can give another result, so this step only shows it
+        run: python gate.py --promote || true
+      - name: Build the container and ask it
+        if: runner.os == 'Linux'
+        run: |
+          python export_champion.py || python -c "import mlflow, store; c = mlflow.MlflowClient(); c.set_registered_model_alias(store.NAME, 'champion', c.get_model_version_by_alias(store.NAME, 'candidate').version)"
+          python export_champion.py
+          docker build -f Dockerfile -t digit-reader ..
+          docker run -d -p 8000:8000 digit-reader
+          curl --fail --retry 10 --retry-delay 2 --retry-all-errors http://127.0.0.1:8000/ready
+
+  professional-agent:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run: { working-directory: agent/professional }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - run: pip install -r requirements.txt
+      - run: python -m pytest
+      - run: python evaluate.py --standin

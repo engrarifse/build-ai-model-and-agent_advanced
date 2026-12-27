@@ -1,0 +1,19 @@
+groups:
+  - name: digit-reader
+    rules:
+      - alert: ServiceDown
+        expr: up{job="digit-reader"} == 0
+        for: 2m
+        annotations: { summary: "The digit reader does not answer" }
+      - alert: TooManyForPeople
+        expr: sum(rate(digit_reads_total{to_person="true"}[30m])) / sum(rate(digit_reads_total[30m])) > 0.15
+        for: 30m
+        annotations: { summary: "More than 15 % of the digits go to a person. Do the pictures look different?" }
+      - alert: PicturesDarker
+        expr: sum(rate(digit_ink_sum[30m])) / sum(rate(digit_ink_count[30m])) > 0.40
+        for: 30m
+        annotations: { summary: "The pictures are darker than in the training. Is there a new scanner?" }
+      - alert: Slow
+        expr: histogram_quantile(0.99, sum by (le) (rate(digit_seconds_bucket[10m]))) > 0.05
+        for: 10m
+        annotations: { summary: "1 of 100 requests needs more than 50 ms" }

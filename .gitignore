@@ -1,6 +1,15 @@
 .venv/
 __pycache__/
 .pytest_cache/
+.hypothesis/
+.deepeval/
 *.onnx
 history.json
 result.json
+gate.json
+drift.html
+champion.txt
+mlflow.db
+models/
+mlruns/
+*.db

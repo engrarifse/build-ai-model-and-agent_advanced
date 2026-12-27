@@ -6,6 +6,8 @@ An AI model is a program that learned from examples. It gets an input, for examp
 
 The test in step 5 decides. If one limit is not met, you go back and do not release the model.
 
+The guide has two parts. Steps 1 to 8 show the whole way with little code. The [professional level](#professional-level) shows the same way with the tools of a team: Optuna, MLflow, a quality gate, Docker, Prometheus and Evidently.
+
 ## 1. Purpose and requirements
 
 Write down what the model must do before you write any code. Then nobody can change the goal later to fit the result.
@@ -188,6 +190,106 @@ A model does not change, but the world around it does. Check these values every 
 | Digits that people corrected | They show the real error, and they are new training data |
 | Time and failed requests | They rise: a problem of the server |
 
+# Professional level
+
+The steps stay the same, but a team needs more: every experiment is saved, a gate decides about the release, and somebody notices when the world changes. The code is in [model/professional](model/professional).
+
+```mermaid
+flowchart LR
+  D[Data with a version number] --> O[Optuna: search for settings]
+  O -- every trial --> M[(MLflow: experiments and model registry)]
+  M -- candidate --> G{Quality gate}
+  C[Champion: the model in use] --> G
+  G -- release --> S[FastAPI service in Docker]
+  G -- no release --> O
+  S --> P[Prometheus and Grafana]
+  S --> E[Evidently: does the data change?]
+  E -- new data --> D
+```
+
+## The tools and why
+
+| Task | Used here | Other tools | Choose it when |
+| --- | --- | --- | --- |
+| Train | PyTorch | TensorFlow, JAX | You need your own network. For tables, start with XGBoost or LightGBM |
+| Find settings | Optuna | Ray Tune | You have more than two or three settings |
+| Save experiments, registry | MLflow | Weights & Biases, Comet | More than one person trains, or a model goes into use |
+| Data versions | A checksum in MLflow | DVC, lakeFS | Large files or many versions need DVC or lakeFS |
+| Run anywhere | ONNX Runtime | TensorRT, OpenVINO | Production should not need the training tools |
+| Service | FastAPI, Docker | BentoML, KServe | Other programs use the model over the network |
+| Numbers of the service | Prometheus, Grafana | Datadog | The service must run day and night |
+| Changes in the data | Evidently | NannyML, whylogs | The right answers come late or never |
+| Tests | pytest, Hypothesis | | Always |
+
+## Search for settings
+
+Do not try settings by hand. Optuna tried 25 combinations and stopped 14 bad ones early. MLflow saved each trial with its settings, the version of the data and the version of the code.
+
+```python
+study = optuna.create_study(sampler=TPESampler(seed=1), pruner=MedianPruner(n_startup_trials=5, n_warmup_steps=8))
+study.optimize(attempt, n_trials=25)
+```
+
+The search uses only training and check data. A test proves that the test data stays closed.
+
+The training also changes the pictures a little: small turns, moves, sizes and noise. Then the scores are **calibrated** with temperature scaling, so 90 % sure really means right in about 90 of 100 cases.
+
+## The quality gate
+
+The rules are in [limits.yaml](model/professional/limits.yaml). They are in Git, so each change has an author and a date.
+
+| Requirement | Limit | Version 1 | Version 2 |
+| --- | --- | --- | --- |
+| Right answers, lower end of the 95 % interval | at least 93 % | 97.2 % | 96.9 % |
+| Right for the worst digit | at least 90 % | 94.6 % | 90.9 % |
+| Wrong and not given to a person | at most 1 % | 0.6 % | **1.7 %** |
+| Given to a person | at most 15 % | 1.9 % | 0.0 % |
+| Calibration error | at most 5 % | 1.0 % | 1.7 % |
+| Right with noise | at least 90 % | 91.7 % | 96.7 % |
+| Right when moved by one pixel | at least 85 % | 93.6 % | 93.6 % |
+| Time, 99 of 100 | at most 10 ms | 0.05 ms | 0.08 ms |
+| **Decision** | | **Release** | **No release** |
+
+Version 1 repairs the weak digit 8 of the simple example: 87.9 % became 94.6 %. Version 2 comes from a second search that also looks at moved pictures. It is better with noise, but too sure of itself, so it makes three times more mistakes that nobody sees. The gate keeps version 1.
+
+Three ideas behind the gate:
+
+- **Use the interval, not the value.** 360 pictures are a small test. The bootstrap interval says how sure the number is.
+- **Compare with the model in use on the same pictures.** McNemar's test looks only at pictures where one of the two is right. Here it is 2 against 1, and that is luck.
+- **Use the test data rarely.** Each look at it makes the next result a little too good. After several releases, collect new test data.
+
+## Two mistakes that the tests found
+
+1. **An unfair test.** To move a picture by one pixel, the first version of the test brought the lost edge back on the other side. It measured 75 % instead of 94 %. Check your test before you blame the model.
+2. **An empty picture was read as a 1, and the model was 100 % sure.** A network must always choose one of its classes. So the service also checks the darkness of the picture and gives unusual ones to a person. This does not find everything: about 70 % of random dots with a normal darkness still look like a digit to the model.
+
+## Watch it
+
+When a new scanner makes the pictures darker, Evidently finds it at once. The model still reads 98.9 % right on these pictures. So you get the warning before the mistakes start.
+
+| | Darkness, PSI | Right answers |
+| --- | --- | --- |
+| Same scanner | 0.15 | 99.7 % |
+| New scanner | 7.98 | 98.9 % |
+
+PSI above 0.2 counts as a clear change. Compare a few numbers that a person understands, for example darkness, width and height. With all 64 pixels you get many false alarms.
+
+[alerts.yml](model/professional/monitoring/alerts.yml) has four alarms for Prometheus: the service is down, too many digits go to people, the pictures are darker, and the service is slow.
+
+## Run it
+
+```
+cd model\professional
+pip install -r requirements.txt
+python tune.py
+python gate.py --promote
+python drift.py --scanner new
+python -m pytest
+uvicorn service:app
+```
+
+`mlflow ui --backend-store-uri sqlite:///mlflow.db` shows all experiments at http://127.0.0.1:5000. With Docker, `python export_champion.py` and `docker compose up --build` start the service with Prometheus and Grafana.
+
 ## Documentation: the model card
 
 One page belongs to each model. This is the card of the example. An empty one is in [templates/model_card.md](templates/model_card.md).
@@ -216,6 +318,9 @@ One page belongs to each model. This is the card of the example. An empty one is
 - [ ] Each class is measured, and not only the average
 - [ ] Unclear cases go to a person
 - [ ] The exported model gives the same answers
+- [ ] Every experiment is saved with settings, data version and code version
+- [ ] A gate compares the new model with the model in use
+- [ ] The service handles input that is no valid case, for example an empty picture
 - [ ] The model card is filled in
 - [ ] Somebody watches the model in real use
 

@@ -1,0 +1,12 @@
+{"ask": "How many days do I have to send something back?", "source": "returns#time-for-a-return"}
+{"ask": "Is the original box necessary?", "source": "returns#state-of-the-product"}
+{"ask": "Who covers the postage if I send it back from France?", "source": "returns#who-pays-the-shipping"}
+{"ask": "Do I pay the shipping of a return in Germany?", "source": "returns#who-pays-the-shipping"}
+{"ask": "My chair cost 289 EUR, can I just return it?", "source": "returns#large-returns"}
+{"ask": "How long until my package gets to Austria?", "source": "delivery#delivery-time"}
+{"ask": "When do products in stock arrive?", "source": "delivery#delivery-time"}
+{"ask": "The carton was broken when it came", "source": "delivery#damaged-parcel"}
+{"ask": "I moved, can you still change the address?", "source": "delivery#change-of-the-address"}
+{"ask": "When is the money on my account again?", "source": "payment#refund"}
+{"ask": "Can my company get an invoice with the tax number?", "source": "payment#invoice"}
+{"ask": "Do you have a voucher for me?", "source": "payment#discounts"}

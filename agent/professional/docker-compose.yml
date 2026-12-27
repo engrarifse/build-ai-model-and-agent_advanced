@@ -1,0 +1,6 @@
+# Jaeger shows each step of the agent: http://localhost:16686
+# Windows: set OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
+services:
+  jaeger:
+    image: jaegertracing/jaeger:latest
+    ports: ["127.0.0.1:16686:16686", "127.0.0.1:4318:4318"]

@@ -1,13 +1,15 @@
 # How to build an AI model and an AI agent
 
-Two guides in simple words, from the first idea to a tested and documented result. Each one has a small example that really runs on a normal computer.
+Two guides from the first idea to a tested, documented and monitored result. Each one starts with little code and then shows the same example with the tools of a professional team. Everything runs on a normal computer.
 
 ![The loop of an agent: question, language model, tool with guards, result, answer](docs/agent_loop.png)
 
-| I want to | Guide | Example | Code |
-|---|---|---|---|
-| build an **AI model** that learns from examples | [AI_MODEL.md](AI_MODEL.md) | Reads handwritten digits and gives unclear ones to a person | [model](model) |
-| build an **AI agent** that uses tools | [AI_AGENT.md](AI_AGENT.md) | Answers questions about orders and starts returns | [agent](agent) |
+| | AI model | AI agent |
+|---|---|---|
+| **Guide** | [AI_MODEL.md](AI_MODEL.md) | [AI_AGENT.md](AI_AGENT.md) |
+| **Example** | Reads handwritten digits and gives unclear ones to a person | Answers questions about orders and starts returns |
+| **Start** | [model](model): PyTorch, ONNX, FastAPI | [agent](agent): plain Python, Ollama |
+| **Professional** | [model/professional](model/professional): Optuna, MLflow, quality gate, Docker, Prometheus, Grafana, Evidently | [agent/professional](agent/professional): LangGraph, approval by an employee, search with sources, MCP, DeepEval, OpenTelemetry |
 
 I build this project step by step with the help of AI tools. The shop and all orders are invented. The digits are a public dataset.
 
@@ -30,6 +32,10 @@ If a simple rule solves the problem, use the rule.
 - How to train a small neural network with PyTorch, export it to ONNX and run it as a service with FastAPI
 - How to write tools with guards for an agent, and the loop around the language model
 - How to test an agent without a language model, and how to test the test with planted faults
+- How to search for good settings, save every experiment and compare a new model with the one in use
+- How to let an agent wait for the approval of an employee, also after a restart
+- How to measure the search, the agent and the judge separately
+- How to notice that the data has changed, before the mistakes start
 - How to document both. There is an empty [model card](templates/model_card.md) and an empty [agent card](templates/agent_card.md)
 
 ## Start on Windows
@@ -68,6 +74,23 @@ python agent.py
 python check.py
 ```
 
+The professional parts have their own packages. Make a new environment for each of them:
+
+```
+cd model\professional
+pip install -r requirements.txt
+python tune.py
+python gate.py --promote
+python -m pytest
+```
+
+```
+cd agent\professional
+pip install -r requirements.txt
+python -m pytest
+python evaluate.py --standin
+```
+
 ## The next step
 
 - [ai-agent-release-gate](https://github.com/engrarifse/ai-agent-release-gate) decides with statistics if an agent is good enough for release.
@@ -75,8 +98,9 @@ python check.py
 
 ## Limits
 
-- The examples are small, so you can read all the code. A real project needs more data, more cases and more security.
-- The agent is tested with stand-ins and not yet with a real language model.
+- The examples are small, so you can read all the code. A real project needs more data and more cases.
+- The agents are tested with stand-ins, and the client with a small server that speaks like Ollama. Results with a real language model are still missing.
+- Alerts, Grafana and Jaeger are examples for the start and were not tested in a running system.
 - The numbers of the model can change a little with another computer or another version of PyTorch.
 
 Did you find a mistake, or is something not clear? Please open an issue.

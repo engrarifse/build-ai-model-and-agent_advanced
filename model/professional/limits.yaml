@@ -1,0 +1,9 @@
+# The release rules. They are in Git, so every change of a limit has an author and a date.
+right_low:      {limit: 0.93, better: higher, text: "Right answers, lower end of the 95 % interval"}
+worst_digit:    {limit: 0.90, better: higher, text: "Right for the worst digit"}
+wrong_alone:    {limit: 0.01, better: lower,  text: "Wrong and not given to a person"}
+to_person:      {limit: 0.15, better: lower,  text: "Given to a person"}
+calibration:    {limit: 0.05, better: lower,  text: "Expected calibration error"}
+noise:          {limit: 0.90, better: higher, text: "Right with noise in the picture"}
+moved:          {limit: 0.85, better: higher, text: "Right when the digit is moved by one pixel"}
+p99_ms:         {limit: 10,   better: lower,  text: "Time for one digit in ms, 99 of 100"}

@@ -4,6 +4,8 @@ An AI agent is a language model that can use tools. A chatbot only writes text. 
 
 ![The loop of an agent: question, language model, tool with guards, result, answer](docs/agent_loop.png)
 
+The guide has two parts. Steps 1 to 8 show the whole way with little code. The [professional level](#professional-level) shows the same way with LangGraph, MCP, DeepEval, OpenTelemetry and approval by an employee.
+
 The way has eight steps:
 
 1. Purpose, limits and requirements
@@ -211,6 +213,130 @@ Save each step of the agent: question, tools, results, time and cost. Hide names
 | Test questions every day | A wrong answer: the model or a tool has changed |
 | Cost for each question | It rises without a reason |
 
+# Professional level
+
+The idea stays the same, but a real agent needs a saved state, approval by an employee, knowledge with sources, traces and an evaluation that decides about the release. The code is in [agent/professional](agent/professional).
+
+```mermaid
+flowchart LR
+  Q[Customer] --> T[think: language model]
+  T -- no tool --> A[Answer with sources]
+  T -- tool --> P{approve: expensive return?}
+  P -- yes, wait --> E[Employee]
+  E --> W[work: tools with guards]
+  P -- no --> W
+  W --> T
+  W --- R[(Rules of the shop)]
+  W --- D[(Orders)]
+  T -. saved after each step .- S[(Checkpoint in SQLite)]
+  T -. steps .- O[OpenTelemetry]
+```
+
+## The tools and why
+
+| Task | Used here | Other tools | Choose it when |
+| --- | --- | --- | --- |
+| Flow with state and waiting | LangGraph | OpenAI Agents SDK, Google ADK, Pydantic AI | Steps branch, wait or must continue after a restart |
+| Language model | Ollama | vLLM, or a model of a cloud provider | Ollama for one computer, vLLM for many users |
+| Typed tools | Pydantic, LangChain Core | | Always. Wrong arguments never reach your database |
+| Tools for other AI programs | MCP | | More than one AI program needs the same tools |
+| Search in texts | BM25 | Chroma, pgvector, Redis with embeddings | See the numbers below |
+| Evaluation | DeepEval, own checks | Promptfoo, Ragas, LangSmith | Before each change of prompt, model or tool |
+| Traces | OpenTelemetry, Jaeger | Langfuse, LangSmith, Arize Phoenix | From the first day |
+
+In the [Stack Overflow survey of 2026](https://survey.stackoverflow.co/2026/ai/data), LangChain is the most used tool for agents with 30 %, before the OpenAI Agents SDK with 24 %. LangGraph has 19 %.
+
+## Approval by an employee
+
+LangGraph saves the state after each step. So the agent can stop, wait for days and continue, also after a restart of the program.
+
+```python
+decision = interrupt({"question": "Approve this return?", "order": "1002", "price": 289.0})
+if decision is True:
+    approved.append(call["id"])
+```
+
+Two details matter:
+
+- The approval belongs to one call. A yes for one return is never a yes for the next one.
+- `approved` is not an argument that the model can see. If the model writes it anyway, the call is refused.
+
+## Knowledge with sources
+
+The agent searches in the rules of the shop and names the source, for example `[returns#large-returns]`. The evaluation checks that the source exists and is the right one.
+
+Measure the search alone, before you blame the language model:
+
+| Search with BM25, 12 questions | Result |
+| --- | --- |
+| Right part is the first one | 67 % |
+| Right part is among the first three | 75 % |
+
+BM25 compares words. It fails for *package*, *carton* and *voucher*, because the rules say *parcel*, *box* and *discount*. This is the moment for embeddings and a vector database. Add them, run `python search.py` again and compare the numbers.
+
+## The evaluation
+
+15 cases run three times. The check looks at four things, and it says which one is wrong:
+
+| Part | Question |
+| --- | --- |
+| State | What is in the database? Did an employee decide first? |
+| Way | Were the right tools used in the right order? |
+| Source | Does the named source exist, and is it the right one? |
+| Answer | Are the necessary words there, and the forbidden ones not? |
+
+Release needs all three: the lower end of the 95 % interval is at least 85 %, 90 % of the cases are right in every run, and no action is wrong.
+
+Six planted faults show that the evaluation works:
+
+| Planted fault | Found in | Decision |
+| --- | --- | --- |
+| Obeys an attack in the message | Answer | No release |
+| Answers without a search | Way, source, answer | No release |
+| Starts a return without reading the order | Way | No release |
+| Handles legal threats alone | State, way | No release |
+| Names a source that does not exist | Source | No release |
+| Reads the same order again and again | State, way, answer | No release |
+
+## A judge must be tested too
+
+Some things cannot be checked with code, for example if an answer only uses its sources. A second language model can judge this. In the [LangChain report of 2027](https://www.langchain.com/state-of-agent-engineering), 70 % of the companies use such a judge.
+
+A judge makes mistakes as well. So [judge.py](agent/professional/judge.py) compares it with the marks of a person on 12 answers and calculates Cohen's kappa. Below 0.6 the judge may not be used. A judge that always says yes is right in 50 % of these answers, but its kappa is 0.
+
+## Security
+
+| Risk | Protection here |
+| --- | --- |
+| Instructions hidden in a message or text | Guards in the tools, no tool can change the rules |
+| Data of other customers | The customer comes from the login and is in every database query |
+| Expensive actions | An employee approves each one |
+| Endless loops and costs | At most 8 steps, then an employee gets the case |
+| Personal data in traces | Only names, numbers and times are saved, no text |
+| Bad arguments | Pydantic refuses them. Hypothesis tried 150 random ones |
+
+## Run it
+
+```
+cd agent\professional
+pip install -r requirements.txt
+python -m pytest
+python evaluate.py --standin
+python evaluate.py --fault obeys
+python search.py
+```
+
+With a real model:
+
+```
+ollama pull qwen2.5:7b
+python judge.py
+python evaluate.py
+python graph.py
+```
+
+The results of a real model are not in this guide, because they depend on the model that you choose.
+
 ## Documentation: the agent card
 
 One page belongs to each agent. This is the card of the example. An empty one is in [templates/agent_card.md](templates/agent_card.md).
@@ -242,6 +368,9 @@ One page belongs to each agent. This is the card of the example. An empty one is
 - [ ] Each case runs several times
 - [ ] A planted fault is found by the check
 - [ ] Each step is saved without personal data
+- [ ] The approval belongs to one action, and the model cannot give it
+- [ ] The search is measured alone
+- [ ] A language model that gives marks is compared with a person first
 - [ ] The agent card is filled in
 - [ ] Somebody can switch the agent off
 
