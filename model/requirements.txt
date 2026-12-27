@@ -1,0 +1,9 @@
+fastapi
+httpx
+numpy
+onnx
+onnxruntime
+pytest
+scikit-learn
+torch
+uvicorn
